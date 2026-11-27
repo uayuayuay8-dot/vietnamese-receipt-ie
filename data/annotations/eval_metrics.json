@@ -1,0 +1,118 @@
+{
+  "generated_at": "2026-11-27T12:04:48",
+  "val_size": 231,
+  "raw": {
+    "domain": "data/raw",
+    "image_dir": "C:\\Users\\uayua\\.gemini\\antigravity\\scratch\\vn-receipt-ie\\data\\raw",
+    "num_evaluated": 231,
+    "avg_latency_ms": 780.77,
+    "median_latency_ms": 764.46,
+    "p95_latency_ms": 1071.17,
+    "field_metrics": {
+      "SELLER": {
+        "precision": 64.08,
+        "recall": 81.34,
+        "f1": 71.68,
+        "char_similarity": 84.88
+      },
+      "ADDRESS": {
+        "precision": 68.39,
+        "recall": 70.97,
+        "f1": 69.66,
+        "char_similarity": 77.5
+      },
+      "TIMESTAMP": {
+        "precision": 76.15,
+        "recall": 89.37,
+        "f1": 82.23,
+        "char_similarity": 76.83
+      },
+      "TOTAL_COST": {
+        "precision": 68.94,
+        "recall": 74.51,
+        "f1": 71.61,
+        "char_similarity": 66.35
+      }
+    },
+    "macro_avg": {
+      "precision": 69.39,
+      "recall": 79.05,
+      "f1": 73.8
+    },
+    "micro_avg": {
+      "precision": 70.07,
+      "recall": 77.2,
+      "f1": 73.46
+    },
+    "anomalous_receipts": 123,
+    "anomaly_breakdown": {
+      "UNPARSEABLE_TOTAL_COST": 24,
+      "LINE_ITEM_SUM_MISMATCH": 59,
+      "INVALID_DATE_FORMAT": 8,
+      "INVALID_CALENDAR_DATE": 15,
+      "IMPLAUSIBLE_YEAR": 3,
+      "MISSING_TOTAL_COST": 19,
+      "MISSING_TIMESTAMP": 8,
+      "MISSING_SELLER": 7,
+      "CASH_CHANGE_MISMATCH": 2,
+      "INVALID_TIME_VALUE": 1
+    }
+  },
+  "processed": {
+    "domain": "data/processed",
+    "image_dir": "C:\\Users\\uayua\\.gemini\\antigravity\\scratch\\vn-receipt-ie\\data\\processed",
+    "num_evaluated": 231,
+    "avg_latency_ms": 881.78,
+    "median_latency_ms": 845.99,
+    "p95_latency_ms": 1305.22,
+    "field_metrics": {
+      "SELLER": {
+        "precision": 69.07,
+        "recall": 80.99,
+        "f1": 74.55,
+        "char_similarity": 84.85
+      },
+      "ADDRESS": {
+        "precision": 67.64,
+        "recall": 71.22,
+        "f1": 69.39,
+        "char_similarity": 78.08
+      },
+      "TIMESTAMP": {
+        "precision": 74.89,
+        "recall": 88.09,
+        "f1": 80.95,
+        "char_similarity": 76.06
+      },
+      "TOTAL_COST": {
+        "precision": 69.4,
+        "recall": 76.33,
+        "f1": 72.7,
+        "char_similarity": 64.92
+      }
+    },
+    "macro_avg": {
+      "precision": 70.25,
+      "recall": 79.16,
+      "f1": 74.4
+    },
+    "micro_avg": {
+      "precision": 70.04,
+      "recall": 77.35,
+      "f1": 73.51
+    },
+    "anomalous_receipts": 113,
+    "anomaly_breakdown": {
+      "UNPARSEABLE_TOTAL_COST": 13,
+      "LINE_ITEM_SUM_MISMATCH": 62,
+      "INVALID_CALENDAR_DATE": 18,
+      "IMPLAUSIBLE_YEAR": 4,
+      "INVALID_DATE_FORMAT": 5,
+      "MISSING_TOTAL_COST": 17,
+      "MISSING_TIMESTAMP": 9,
+      "MISSING_SELLER": 6,
+      "CASH_CHANGE_MISMATCH": 3,
+      "INVALID_TIME_VALUE": 1
+    }
+  }
+}

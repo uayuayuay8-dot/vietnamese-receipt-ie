@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VN-Receipt IE — Trích xuất Thông tin & Kiểm tra Bất thường Hóa đơn</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    .bbox-rect { transition: stroke-width 0.15s ease, fill-opacity 0.15s ease; cursor: pointer; }
+    .bbox-rect:hover, .bbox-rect.active-highlight { stroke-width: 5 !important; fill-opacity: 0.28 !important; }
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(56, 189, 248, 0.5); }
+      50% { border-color: rgba(56, 189, 248, 1); }
+    }
+    .drag-active { animation: pulse-border 1.2s infinite; background-color: rgba(14, 165, 233, 0.08); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-sky-500/30">
+
+  <!-- Top Navigation Header -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20 font-bold text-lg">
+          VN
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+            Hệ thống Trích xuất Thông tin & Kiểm tra Bất thường Hóa đơn
+          </h1>
+          <p class="text-xs text-slate-400">
+            LAB-CLAHE RGB Preprocessing • PP-OCRv4 DBNet • VietOCR Seq2Seq • Supervised Row-KIE
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div id="gpuBadge" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium bg-slate-800 border border-slate-700 text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span>Đang kết nối Engine...</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Upload Dropzone + 3 Quick Sample Buttons -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <!-- Drag & Drop Zone -->
+      <div
+        id="dropZone"
+        class="lg:col-span-6 border-2 border-dashed border-slate-700 hover:border-sky-400/70 rounded-2xl bg-slate-900/60 p-5 flex items-center justify-between gap-4 cursor-pointer transition"
+      >
+        <input id="fileInput" type="file" accept="image/*" class="hidden" />
+        <div class="flex items-center gap-4">
+          <div class="w-12 h-12 rounded-xl bg-sky-500/10 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+            </svg>
+          </div>
+          <div>
+            <p class="text-sm font-semibold text-slate-100">
+              Kéo thả ảnh hóa đơn vào đây hoặc <span class="text-sky-400 underline">chọn file từ máy</span>
+            </p>
+            <p class="text-xs text-slate-400 mt-0.5">
+              Hỗ trợ JPG, PNG, WebP, BMP • Tự động xoay thẳng, khử nhiễu & trích xuất KIE
+            </p>
+          </div>
+        </div>
+        <span id="selectedFileName" class="hidden sm:inline-block text-xs px-2.5 py-1 rounded-lg bg-slate-800 text-slate-300 max-w-[180px] truncate">
+          Chưa chọn ảnh
+        </span>
+      </div>
+
+      <!-- 1-Click Sample Receipt Selector -->
+      <div class="lg:col-span-6 rounded-2xl bg-slate-900/60 border border-slate-800 p-4 flex flex-col justify-between">
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            ⚡ Chọn nhanh hóa đơn mẫu từ <code class="text-sky-400">data/raw/</code> (1-Click Test)
+          </span>
+          <span class="text-[11px] text-slate-500">Gửi trực tiếp tới POST /api/extract</span>
+        </div>
+        <div id="sampleButtonsContainer" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <!-- Populated dynamically from /api/samples -->
+          <div class="col-span-3 text-xs text-slate-500 py-2">Đang tải danh sách hóa đơn mẫu...</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Error Toast -->
+    <div id="errorAlert" class="hidden rounded-xl border border-rose-500/40 bg-rose-950/50 px-4 py-3 text-sm text-rose-200 flex items-center justify-between">
+      <span id="errorAlertText"></span>
+      <button onclick="document.getElementById('errorAlert').classList.add('hidden')" class="text-rose-300 hover:text-white text-xs font-semibold">Đóng</button>
+    </div>
+
+    <!-- Main Workspace: Dual Image Viewers (Left 7 cols) + Structured Results (Right 5 cols) -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+      <!-- Left 7 Columns: Side-by-Side Raw vs Cleaned + Bounding Boxes -->
+      <div class="xl:col-span-7 bg-slate-900/70 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+          <div>
+            <h2 class="text-sm font-semibold text-white">Đối chiếu Trực quan (Before vs. After + KIE Boxes)</h2>
+            <p class="text-xs text-slate-400" id="imageMetaSubtitle">Tải lên hoặc chọn một hóa đơn mẫu để bắt đầu phân tích</p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Legend Pills -->
+            <span class="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-md bg-blue-500/15 text-blue-300 border border-blue-500/30">
+              <span class="w-2 h-2 rounded-full bg-blue-500"></span>SELLER
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+              <span class="w-2 h-2 rounded-full bg-emerald-500"></span>ADDRESS
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              <span class="w-2 h-2 rounded-full bg-amber-500"></span>TIMESTAMP
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-500/30">
+              <span class="w-2 h-2 rounded-full bg-rose-500"></span>TOTAL_COST
+            </span>
+
+            <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 ml-2 cursor-pointer select-none">
+              <input id="toggleBoxes" type="checkbox" checked class="rounded border-slate-600 bg-slate-800 text-sky-500 focus:ring-0" />
+              <span>Hiện khung</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Side-by-Side Image Frames -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 relative">
+          <!-- Loading Spinner Overlay -->
+          <div id="loadingOverlay" class="hidden absolute inset-0 z-20 rounded-xl bg-slate-950/75 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
+            <div class="w-11 h-11 border-4 border-sky-500/30 border-t-sky-400 rounded-full animate-spin"></div>
+            <p class="text-sm font-medium text-sky-300">Đang tiền xử lý ảnh, nhận dạng VietOCR & kiểm tra bất thường...</p>
+          </div>
+
+          <!-- Frame 1: Raw Input -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-amber-300">1. Ảnh Hóa đơn Gốc (Raw)</span>
+              <span id="rawDimBadge" class="text-slate-500">—</span>
+            </div>
+            <div class="min-h-[420px] max-h-[700px] rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center overflow-auto p-2">
+              <img id="rawPreviewImg" alt="Raw receipt" class="hidden max-w-full max-h-[660px] object-contain rounded" />
+              <div id="rawPlaceholder" class="text-center text-slate-600 text-xs px-4">
+                Ảnh gốc chưa qua xử lý sẽ hiển thị tại đây
+              </div>
+            </div>
+          </div>
+
+          <!-- Frame 2: Cleaned + Colored SVG Bounding Boxes -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-semibold text-emerald-300">2. Ảnh Đã Làm sạch + Bounding Box</span>
+              <span id="cleanedDimBadge" class="text-slate-500">—</span>
+            </div>
+            <div class="min-h-[420px] max-h-[700px] rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center overflow-auto p-2">
+              <div id="cleanedStage" class="hidden relative inline-block">
+                <img id="cleanedPreviewImg" alt="Cleaned receipt" class="block max-w-full max-h-[660px] w-auto h-auto rounded select-none" />
+                <svg
+                  id="bboxSvgOverlay"
+                  viewBox="0 0 1000 1000"
+                  preserveAspectRatio="none"
+                  class="absolute inset-0 w-full h-full pointer-events-auto"
+                ></svg>
+              </div>
+              <div id="cleanedPlaceholder" class="text-center text-slate-600 text-xs px-4">
+                Ảnh sau cân bằng sáng LAB-CLAHE & khung KIE phân màu sẽ hiển thị tại đây
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right 5 Columns: Latency Badge, Anomaly Alerts, Extracted Fields & Raw JSON -->
+      <div class="xl:col-span-5 space-y-4">
+
+        <!-- Metrics & Status Banner -->
+        <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Kết quả Trích xuất</span>
+            <h2 id="resultReceiptTitle" class="text-base font-bold text-white mt-0.5">Chưa có dữ liệu</h2>
+          </div>
+
+          <div class="flex items-center gap-2.5">
+            <div id="latencyBadge" class="px-3 py-1.5 rounded-xl bg-sky-500/10 border border-sky-500/30 text-sky-300 text-xs font-semibold">
+              ⚡ — ms
+            </div>
+            <div id="anomalySummaryBadge" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-400 text-xs font-semibold">
+              Chờ kiểm tra
+            </div>
+          </div>
+        </div>
+
+        <!-- Anomaly Warning Cards -->
+        <div id="anomalyContainer" class="hidden space-y-2.5"></div>
+
+        <!-- Structured KIE Field Cards -->
+        <div id="fieldsContainer" class="space-y-3">
+          <div class="rounded-2xl border border-slate-800 bg-slate-900/50 p-6 text-center text-sm text-slate-500">
+            Chọn một hóa đơn mẫu hoặc tải ảnh lên để xem nội dung trích xuất <code class="text-slate-400">SELLER</code>, <code class="text-slate-400">ADDRESS</code>, <code class="text-slate-400">TIMESTAMP</code> và <code class="text-slate-400">TOTAL_COST</code>.
+          </div>
+        </div>
+
+        <!-- Collapsible Raw JSON Output -->
+        <div class="bg-slate-900/70 border border-slate-800 rounded-2xl overflow-hidden">
+          <div class="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+              JSON Payload (<code class="text-sky-400">POST /api/extract</code>)
+            </span>
+            <button
+              id="copyJsonBtn"
+              class="text-xs px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+            >
+              Sao chép JSON
+            </button>
+          </div>
+          <pre id="rawJsonPre" class="p-4 text-xs text-emerald-300/90 font-mono overflow-auto max-h-[280px] leading-relaxed">{}</pre>
+        </div>
+
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const FIELD_META = {
+      SELLER: {
+        label: "Đơn vị bán hàng (SELLER)",
+        hex: "#3b82f6",
+        borderCls: "border-l-blue-500",
+        badgeCls: "bg-blue-500/15 text-blue-300 border-blue-500/30",
+        barCls: "bg-blue-500"
+      },
+      ADDRESS: {
+        label: "Địa chỉ cửa hàng (ADDRESS)",
+        hex: "#10b981",
+        borderCls: "border-l-emerald-500",
+        badgeCls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+        barCls: "bg-emerald-500"
+      },
+      TIMESTAMP: {
+        label: "Thời gian giao dịch (TIMESTAMP)",
+        hex: "#f59e0b",
+        borderCls: "border-l-amber-500",
+        badgeCls: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+        barCls: "bg-amber-500"
+      },
+      TOTAL_COST: {
+        label: "Tổng thanh toán (TOTAL_COST)",
+        hex: "#ef4444",
+        borderCls: "border-l-rose-500",
+        badgeCls: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+        barCls: "bg-rose-500"
+      }
+    };
+
+    const dropZone = document.getElementById("dropZone");
+    const fileInput = document.getElementById("fileInput");
+    const selectedFileName = document.getElementById("selectedFileName");
+    const sampleButtonsContainer = document.getElementById("sampleButtonsContainer");
+    const loadingOverlay = document.getElementById("loadingOverlay");
+    const rawPreviewImg = document.getElementById("rawPreviewImg");
+    const rawPlaceholder = document.getElementById("rawPlaceholder");
+    const cleanedStage = document.getElementById("cleanedStage");
+    const cleanedPreviewImg = document.getElementById("cleanedPreviewImg");
+    const cleanedPlaceholder = document.getElementById("cleanedPlaceholder");
+    const bboxSvgOverlay = document.getElementById("bboxSvgOverlay");
+    const toggleBoxes = document.getElementById("toggleBoxes");
+    const rawJsonPre = document.getElementById("rawJsonPre");
+
+    let currentJsonForCopy = {};
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showError(msg) {
+      const box = document.getElementById("errorAlert");
+      document.getElementById("errorAlertText").textContent = msg;
+      box.classList.remove("hidden");
+    }
+
+    async function checkBackendHealth() {
+      const badge = document.getElementById("gpuBadge");
+      try {
+        const res = await fetch("/api/health");
+        const data = await res.json();
+        if (data.fp16_enabled) {
+          badge.innerHTML = `
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span class="text-emerald-300">${escapeHtml(data.gpu_name || "CUDA GPU")} • FP16 Active</span>
+          `;
+        } else {
+          badge.innerHTML = `
+            <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+            <span>CPU Engine Ready (${escapeHtml(data.device)})</span>
+          `;
+        }
+      } catch (err) {
+        badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-rose-500"></span><span class="text-rose-300">Mất kết nối API</span>`;
+      }
+    }
+
+    async function loadSampleButtons() {
+      try {
+        const res = await fetch("/api/samples");
+        const samples = await res.json();
+        if (!Array.isArray(samples) || samples.length === 0) {
+          sampleButtonsContainer.innerHTML = `<div class="col-span-3 text-xs text-slate-500">Không tìm thấy ảnh mẫu trong data/raw/</div>`;
+          return;
+        }
+        sampleButtonsContainer.innerHTML = samples.map((s, idx) => `
+          <button
+            type="button"
+            data-url="${escapeHtml(s.url)}"
+            data-filename="${escapeHtml(s.filename)}"
+            class="sample-btn text-left px-3 py-2.5 rounded-xl bg-slate-800/80 hover:bg-sky-500/15 border border-slate-700 hover:border-sky-500/50 transition group"
+          >
+            <div class="text-xs font-semibold text-slate-100 group-hover:text-sky-300 truncate">${escapeHtml(s.title)}</div>
+            <div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(s.subtitle)}</div>
+          </button>
+        `).join("");
+
+        document.querySelectorAll(".sample-btn").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const url = btn.getAttribute("data-url");
+            const filename = btn.getAttribute("data-filename");
+            await runSampleReceipt(url, filename, btn);
+          });
+        });
+      } catch (err) {
+        sampleButtonsContainer.innerHTML = `<div class="col-span-3 text-xs text-rose-400">Lỗi tải danh sách hóa đơn mẫu</div>`;
+      }
+    }
+
+    async function runSampleReceipt(url, filename, btnEl) {
+      document.querySelectorAll(".sample-btn").forEach((b) => b.classList.remove("ring-2", "ring-sky-400"));
+      if (btnEl) btnEl.classList.add("ring-2", "ring-sky-400");
+
+      try {
+        loadingOverlay.classList.remove("hidden");
+        const imgRes = await fetch(url);
+        if (!imgRes.ok) throw new Error(`Không tải được hóa đơn mẫu (${imgRes.status})`);
+        const blob = await imgRes.blob();
+        const file = new File([blob], filename, { type: blob.type || "image/jpeg" });
+        await processReceiptFile(file);
+      } catch (err) {
+        loadingOverlay.classList.add("hidden");
+        showError(err.message || "Lỗi khi chạy hóa đơn mẫu");
+      }
+    }
+
+    async function processReceiptFile(file) {
+      document.getElementById("errorAlert").classList.add("hidden");
+      selectedFileName.textContent = file.name;
+      selectedFileName.classList.remove("hidden");
+
+      // Immediately preview raw image
+      const localUrl = URL.createObjectURL(file);
+      rawPreviewImg.src = localUrl;
+      rawPreviewImg.classList.remove("hidden");
+      rawPlaceholder.classList.add("hidden");
+
+      loadingOverlay.classList.remove("hidden");
+
+      const formData = new FormData();
+      formData.append("file", file, file.name);
+
+      try {
+        const res = await fetch("/api/extract", {
+          method: "POST",
+          body: formData
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || `API trả về lỗi ${res.status}`);
+        }
+        renderExtractionResult(data);
+      } catch (err) {
+        showError(err.message || "Không thể kết nối tới endpoint POST /api/extract");
+      } finally {
+        loadingOverlay.classList.add("hidden");
+      }
+    }
+
+    function renderBoundingBoxes(entities) {
+      bboxSvgOverlay.innerHTML = "";
+      if (!Array.isArray(entities)) return;
+
+      entities.forEach((ent) => {
+        const meta = FIELD_META[ent.label];
+        if (!meta || !Array.isArray(ent.bbox) || ent.bbox.length !== 4) return;
+        const [x1, y1, x2, y2] = ent.bbox;
+        const rx = Math.max(0, x1 * 1000);
+        const ry = Math.max(0, y1 * 1000);
+        const rw = Math.max(4, (x2 - x1) * 1000);
+        const rh = Math.max(4, (y2 - y1) * 1000);
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("data-field", ent.label);
+
+        const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rect.setAttribute("x", rx.toFixed(1));
+        rect.setAttribute("y", ry.toFixed(1));
+        rect.setAttribute("width", rw.toFixed(1));
+        rect.setAttribute("height", rh.toFixed(1));
+        rect.setAttribute("rx", "4");
+        rect.setAttribute("fill", meta.hex);
+        rect.setAttribute("fill-opacity", "0.14");
+        rect.setAttribute("stroke", meta.hex);
+        rect.setAttribute("stroke-width", "3");
+        rect.setAttribute("vector-effect", "non-scaling-stroke");
+        rect.setAttribute("class", "bbox-rect");
+
+        const title = document.createElementNS("http://www.w3.org/2000/svg", "title");
+        title.textContent = `[${ent.label}] ${ent.text} (${Math.round((ent.confidence || 0) * 100)}%)`;
+        rect.appendChild(title);
+
+        g.appendChild(rect);
+        bboxSvgOverlay.appendChild(g);
+      });
+
+      bboxSvgOverlay.style.display = toggleBoxes.checked ? "block" : "none";
+    }
+
+    function highlightFieldBoxes(fieldName, active) {
+      bboxSvgOverlay.querySelectorAll(`g[data-field="${fieldName}"] rect`).forEach((r) => {
+        if (active) r.classList.add("active-highlight");
+        else r.classList.remove("active-highlight");
+      });
+    }
+
+    function renderExtractionResult(data) {
+      // 1. Update Cleaned Image + Dimensions
+      cleanedPreviewImg.onload = () => {
+        renderBoundingBoxes(data.entities || []);
+      };
+      cleanedPreviewImg.src = data.cleaned_image_base64;
+      cleanedStage.classList.remove("hidden");
+      cleanedPlaceholder.classList.add("hidden");
+
+      const info = data.image_info || {};
+      document.getElementById("rawDimBadge").textContent = `${info.raw_width || "?"}×${info.raw_height || "?"} px`;
+      const skewStr = info.deskew_angle_deg ? ` • Góc chỉnh: ${info.deskew_angle_deg > 0 ? "+" : ""}${info.deskew_angle_deg}°` : "";
+      document.getElementById("cleanedDimBadge").textContent = `${info.cleaned_width || "?"}×${info.cleaned_height || "?"} px${skewStr}`;
+      document.getElementById("imageMetaSubtitle").textContent =
+        `Phát hiện ${info.detected_ocr_lines || 0} vùng văn bản • Tiền xử lý ${data.latency_breakdown_ms?.preprocessing_ms ?? 0} ms + OCR/KIE ${data.latency_breakdown_ms?.ocr_and_kie_ms ?? 0} ms`;
+
+      // 2. Update Header Badges
+      document.getElementById("resultReceiptTitle").textContent = data.filename || "Hóa đơn đã tải lên";
+      const latencyBadge = document.getElementById("latencyBadge");
+      latencyBadge.textContent = `⚡ ${data.latency_ms} ms`;
+
+      const anomBadge = document.getElementById("anomalySummaryBadge");
+      const anomalies = data.anomalies || [];
+      const anomalyContainer = document.getElementById("anomalyContainer");
+
+      if (anomalies.length === 0) {
+        anomBadge.className = "px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold";
+        anomBadge.textContent = "✅ Hợp lệ (0 bất thường)";
+        anomalyContainer.classList.remove("hidden");
+        anomalyContainer.innerHTML = `
+          <div class="rounded-xl border border-emerald-500/30 bg-emerald-950/30 px-4 py-3 text-xs text-emerald-200 flex items-center gap-2.5">
+            <span class="text-base">🛡️</span>
+            <span>Không phát hiện bất thường về định dạng ngày giờ, tổng tiền hay sai lệch tổng cộng các mặt hàng.</span>
+          </div>
+        `;
+      } else {
+        anomBadge.className = "px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold";
+        anomBadge.textContent = `⚠️ ${anomalies.length} Cảnh báo Bất thường`;
+        anomalyContainer.classList.remove("hidden");
+        anomalyContainer.innerHTML = anomalies.map((a) => {
+          const isHigh = a.severity === "HIGH";
+          const cardCls = isHigh
+            ? "border-rose-500/40 bg-rose-950/40 text-rose-100"
+            : "border-amber-500/40 bg-amber-950/35 text-amber-100";
+          const pillCls = isHigh
+            ? "bg-rose-500/25 text-rose-200 border-rose-500/40"
+            : "bg-amber-500/25 text-amber-200 border-amber-500/40";
+          return `
+            <div class="rounded-xl border ${cardCls} p-3.5 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold font-mono tracking-wide px-2 py-0.5 rounded border ${pillCls}">
+                  ${escapeHtml(a.code)}
+                </span>
+                <span class="text-[11px] opacity-80">Trường: <strong>${escapeHtml(a.field)}</strong> • Mức độ: ${escapeHtml(a.severity)}</span>
+              </div>
+              <p class="text-xs leading-relaxed opacity-95 pt-0.5">${escapeHtml(a.message)}</p>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // 3. Render 4 Extracted Field Cards
+      const fieldsContainer = document.getElementById("fieldsContainer");
+      const fields = data.fields || {};
+      fieldsContainer.innerHTML = ["SELLER", "ADDRESS", "TIMESTAMP", "TOTAL_COST"].map((key) => {
+        const meta = FIELD_META[key];
+        const f = fields[key] || { text: "", confidence: 0, bbox: null, boxes: [] };
+        const confPct = Math.round((f.confidence || 0) * 100);
+        const hasVal = Boolean(f.text && f.text.trim());
+        const bboxText = f.bbox ? `[${f.bbox.map((v) => v.toFixed(3)).join(", ")}]` : "Không có tọa độ";
+
+        let extraParsed = "";
+        if (key === "TOTAL_COST" && typeof data.parsed_total_vnd === "number") {
+          extraParsed = `<div class="text-xs text-emerald-400 font-semibold mt-1">Giá trị chuẩn hóa: ${data.parsed_total_vnd.toLocaleString("vi-VN")} VNĐ</div>`;
+        } else if (key === "TIMESTAMP" && data.parsed_timestamp_iso) {
+          extraParsed = `<div class="text-xs text-sky-400 mt-1">Chuẩn ISO: ${escapeHtml(data.parsed_timestamp_iso)}</div>`;
+        }
+
+        return `
+          <div
+            data-card-field="${key}"
+            class="field-card rounded-xl border border-slate-800 border-l-4 ${meta.borderCls} bg-slate-900/75 hover:bg-slate-900 p-4 transition"
+          >
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-xs font-semibold px-2 py-0.5 rounded border ${meta.badgeCls}">${key}</span>
+              <span class="text-xs text-slate-400">${meta.label}</span>
+            </div>
+
+            <div class="text-sm font-semibold ${hasVal ? "text-white" : "text-slate-500 italic"} break-words">
+              ${hasVal ? escapeHtml(f.text) : "(Không phát hiện trên hóa đơn)"}
+            </div>
+            ${extraParsed}
+
+            <div class="mt-3 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] text-slate-400">
+                <span>Độ tin cậy (Confidence): <strong class="text-slate-200">${confPct}%</strong></span>
+                <span class="font-mono text-[10px] text-slate-500">${bboxText}</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                <div class="h-full ${meta.barCls} rounded-full transition-all duration-500" style="width: ${confPct}%"></div>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      document.querySelectorAll(".field-card").forEach((card) => {
+        const fk = card.getAttribute("data-card-field");
+        card.addEventListener("mouseenter", () => highlightFieldBoxes(fk, true));
+        card.addEventListener("mouseleave", () => highlightFieldBoxes(fk, false));
+      });
+
+      // 4. Display Clean JSON Payload (truncate huge base64 string for readability, keep full in copy)
+      currentJsonForCopy = data;
+      const displayClone = {
+        ...data,
+        cleaned_image_base64: data.cleaned_image_base64
+          ? `${data.cleaned_image_base64.slice(0, 48)}... [base64 JPEG]`
+          : null
+      };
+      rawJsonPre.textContent = JSON.stringify(displayClone, null, 2);
+    }
+
+    // Event Listeners
+    dropZone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) {
+        processReceiptFile(e.target.files[0]);
+      }
+    });
+
+    ["dragenter", "dragover"].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add("drag-active");
+      });
+    });
+    ["dragleave", "drop"].forEach((evt) => {
+      dropZone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove("drag-active");
+      });
+    });
+    dropZone.addEventListener("drop", (e) => {
+      const files = e.dataTransfer?.files;
+      if (files && files[0]) {
+        processReceiptFile(files[0]);
+      }
+    });
+
+    toggleBoxes.addEventListener("change", () => {
+      bboxSvgOverlay.style.display = toggleBoxes.checked ? "block" : "none";
+    });
+
+    document.getElementById("copyJsonBtn").addEventListener("click", async (e) => {
+      const btn = e.currentTarget;
+      await navigator.clipboard.writeText(JSON.stringify(currentJsonForCopy, null, 2));
+      const orig = btn.textContent;
+      btn.textContent = "Đã sao chép ✓";
+      setTimeout(() => { btn.textContent = orig; }, 1500);
+    });
+
+    // Initialize Page
+    checkBackendHealth();
+    loadSampleButtons();
+  </script>
+</body>
+</html>

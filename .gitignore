@@ -1,0 +1,63 @@
+# ============================================================================
+# Virtual Environments & Python Bytecode
+# ============================================================================
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# ============================================================================
+# Datasets & Annotations
+# Keep directory structure (.gitkeep) and lightweight evaluation summary ONLY
+# ============================================================================
+data/raw/*
+!data/raw/.gitkeep
+
+data/processed/*
+!data/processed/.gitkeep
+
+data/annotations/*
+!data/annotations/.gitkeep
+!data/annotations/eval_metrics.json
+
+# ============================================================================
+# Model Checkpoints & Artifacts
+# Ignore heavy DL weights; keep lightweight KIE classifier (< 50 MB)
+# ============================================================================
+*.ckpt
+*.pth
+*.pt
+*.onnx
+*.safetensors
+*.h5
+
+src/models/artifacts/*
+!src/models/artifacts/kie_classifier.joblib
+
+# ============================================================================
+# Notebooks & Visual Reports
+# Keep error_analysis.md and preprocessing_sample.png for GitHub portfolio
+# ============================================================================
+.ipynb_checkpoints/
+notebooks/*
+!notebooks/.gitkeep
+!notebooks/error_analysis.md
+!notebooks/preprocessing_sample.png
+
+# ============================================================================
+# IDE, Logs & OS Files
+# ============================================================================
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.tmp
+*.log
+*.sqlite3
